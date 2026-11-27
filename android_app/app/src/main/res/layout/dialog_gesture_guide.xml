@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_gesture_guide_card"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Full-Width Symmetric Huruf | Kata Segmented Toggle -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_guide_toggle_container"
+        android:orientation="horizontal"
+        android:padding="2dp">
+
+        <TextView
+            android:id="@+id/btnGuideTabHuruf"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_guide_toggle_active"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/inter_bold"
+            android:gravity="center"
+            android:text="@string/mode_letter"
+            android:textColor="@color/white"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnGuideTabKata"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/inter_bold"
+            android:gravity="center"
+            android:text="@string/mode_word"
+            android:textColor="@color/guide_toggle_inactive_text"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Scrollable Guide Body -->
+    <ScrollView
+        android:id="@+id/scrollGestureGuide"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:fadeScrollbars="false">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!-- Tab 1: 26 Letters + 10 Digits (Default) -->
+            <LinearLayout
+                android:id="@+id/guideHurufContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan Huruf A-Z dan Angka 1-10"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_sibi_huruf" />
+            </LinearLayout>
+
+            <!-- Tab 2: 5 Dynamic Words -->
+            <LinearLayout
+                android:id="@+id/guideKataContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan kata Halo"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_word_halo" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan kata Ya"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_word_ya" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan kata Tidak"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_word_tidak" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan kata Tolong"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_word_tolong" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Panduan kata Terima Kasih"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/guide_word_terima_kasih" />
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- Bottom Compact Close Button -->
+    <TextView
+        android:id="@+id/btnCloseGestureGuide"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_arah2_btn_submit"
+        android:backgroundTint="#FF0D5797"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="@font/inter_bold"
+        android:gravity="center"
+        android:text="@string/gesture_guide_close"
+        android:textColor="@color/white"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

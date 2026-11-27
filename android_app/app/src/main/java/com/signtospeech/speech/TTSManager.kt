@@ -26,6 +26,7 @@ class TTSManager(
 
     @Volatile
     var isMuted: Boolean = false
+        private set
 
     private var lastSpokenText: String? = null
     private var lastSpokenTimeMs: Long = 0L
@@ -103,7 +104,9 @@ class TTSManager(
         return isMuted
     }
 
-    fun applyMuteState(muted: Boolean) {
+    fun isTtsMuted(): Boolean = isMuted
+
+    fun setMuted(muted: Boolean) {
         isMuted = muted
         if (isMuted) {
             tts?.stop()

@@ -80,6 +80,7 @@
 
             <!-- Mode Selector Pill (#0E385C outer + #008CE3 active) -->
             <LinearLayout
+                android:id="@+id/modeToggleContainer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_figma_pill_container"
@@ -126,6 +127,7 @@
 
             <!-- Delegate Selector Pill (CPU | GPU) -->
             <LinearLayout
+                android:id="@+id/delegateToggleContainer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_figma_pill_container"
@@ -168,7 +170,22 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Layer 4: Switch Camera Button (Figma #23:315 Light Circle + Dark Icon) -->
+    <!-- Layer 4A: Gesture Guide Button (Figma #52:2 Light Circle + Black Book Icon) -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/btnGestureGuide"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="18dp"
+        android:layout_marginBottom="208dp"
+        android:contentDescription="@string/gesture_guide_button_desc"
+        app:backgroundTint="@color/fab_switch_camera_bg"
+        app:elevation="6dp"
+        app:fabSize="mini"
+        app:srcCompat="@drawable/ic_gesture_guide_book"
+        app:tint="#18181B" />
+
+    <!-- Layer 4B: Switch Camera Button (Figma #23:315 Light Circle + Dark Icon) -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/btnSwitchCamera"
         android:layout_width="wrap_content"
@@ -215,53 +232,61 @@
                 android:textColor="@color/white"
                 android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/btnDeleteLastTranscript"
+            <LinearLayout
+                android:id="@+id/transcriptActionsGroup"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_figma_action_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:fontFamily="@font/inter_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="@string/delete_last_transcript"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/btnClearTranscript"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_figma_action_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:fontFamily="@font/inter_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="@string/clear_transcript"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/btnDeleteLastTranscript"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_figma_action_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/inter_bold"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/delete_last_transcript"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/btnMuteTts"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_figma_sound_on"
-                android:clickable="true"
-                android:focusable="true"
-                android:fontFamily="@font/inter_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="@string/tts_on"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/btnClearTranscript"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_figma_action_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/inter_bold"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/clear_transcript"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnMuteTts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_figma_sound_on"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/inter_bold"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/tts_on"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Figma White Horizontal Line (#23:311) -->
@@ -756,6 +781,16 @@
             android:textColor="@color/black"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- ======================================================== -->
+    <!-- FIRST-LAUNCH 5-STEP SPOTLIGHT TUTORIAL OVERLAY           -->
+    <!-- ======================================================== -->
+    <com.signtospeech.ui.TutorialOverlayView
+        android:id="@+id/tutorialOverlayView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="25dp"
+        android:visibility="gone" />
 
     <!-- ======================================================== -->
     <!-- FIGMA LOADING PAGE OVERLAY (Exact #22:282 "splash")      -->

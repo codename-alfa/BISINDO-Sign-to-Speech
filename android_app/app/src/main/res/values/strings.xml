@@ -51,4 +51,19 @@
     <string name="dialog_manual_hint">Ketik kalimat untuk ditampilkan...</string>
     <string name="btn_send">Tampilkan</string>
     <string name="btn_cancel">Batal</string>
+
+    <!-- Tutorial & Gesture Guide Strings (Exact Figma Copy) -->
+    <string name="tutorial_step_1">Klik disini untuk membuka\nkamus yang ada pada\naplikasi ini!</string>
+    <string name="tutorial_step_2">Klik disini untuk\nmemutarkan kamera!</string>
+    <string name="tutorial_step_3">Klik disini untuk\nmenggantikan mode!</string>
+    <string name="tutorial_step_4">Klik disini untuk\nmenggantikan beban\nperangkat!</string>
+    <string name="tutorial_step_5">Klik disini untuk\nmenghapus kata sebelumnya,\nmembersihkan history kata,\ndan mematikan suara translasi!</string>
+    <string name="tutorial_tap_hint">Ketuk layar untuk lanjut (%1$d/%2$d)</string>
+    <string name="tutorial_complete_title">Tutorial Selesai</string>
+    <string name="tutorial_complete_subtitle">Panduan pengenalan fitur</string>
+    <string name="tutorial_complete_message">Anda dapat membuka panduan isyarat huruf &amp; kata kapan saja melalui tombol buku di pojok kiri bawah.</string>
+    <string name="tutorial_dont_show_again">Jangan tampilkan lagi</string>
+    <string name="tutorial_ok">OK</string>
+    <string name="gesture_guide_button_desc">Panduan Isyarat</string>
+    <string name="gesture_guide_close">Tutup</string>
 </resources>

@@ -2,6 +2,7 @@ package com.signtospeech
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,14 +10,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.widget.CheckBox
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -40,9 +45,17 @@ import com.signtospeech.pipeline.TranslationPipeline
 import com.signtospeech.speech.KeywordMatcher
 import com.signtospeech.speech.SpeechToTextManager
 import com.signtospeech.speech.TTSManager
+import com.signtospeech.ui.GestureGuideDialog
+import com.signtospeech.ui.GestureGuideTab
 import com.signtospeech.ui.HapticFeedbackHelper
 import com.signtospeech.ui.PredictionDisplay
+import com.signtospeech.ui.SharedPreferencesTutorialStore
+import com.signtospeech.ui.SpotlightShape
 import com.signtospeech.ui.TextCardDisplay
+import com.signtospeech.ui.TooltipPosition
+import com.signtospeech.ui.TutorialPhase
+import com.signtospeech.ui.TutorialStateController
+import com.signtospeech.ui.TutorialStep
 import java.util.Locale
 
 /**
@@ -67,6 +80,20 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
     // Arah 2 Components
     private lateinit var speechToTextManager: SpeechToTextManager
     private lateinit var textCardDisplay: TextCardDisplay
+
+    // Tutorial & Gesture Guide Components
+    private lateinit var tutorialController: TutorialStateController
+    private lateinit var gestureGuideDialog: GestureGuideDialog
+    private var tutorialCompleteDialog: Dialog? = null
+    private var crashDialog: AlertDialog? = null
+    private var splashFadeRunnable: Runnable? = null
+    private var hasDebugDemoOverride: Boolean = false
+
+    private val tutorialBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            dismissTutorialForSession()
+        }
+    }
 
     private var currentDirection: AppDirection = AppDirection.SIGN_TO_SPEECH
 
@@ -109,12 +136,18 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        onBackPressedDispatcher.addCallback(this, tutorialBackCallback)
 
         val prefs = getSharedPreferences(DelegateGuard.PREFS_NAME, Context.MODE_PRIVATE)
         delegateGuard = DelegateGuard(
             store = SharedPreferencesDelegateStore(prefs),
             isEmulator = detectIsEmulator()
         )
+
+        val tutorialPrefs = getSharedPreferences(TutorialStateController.PREFS_NAME, Context.MODE_PRIVATE)
+        tutorialController = TutorialStateController(SharedPreferencesTutorialStore(tutorialPrefs))
+        gestureGuideDialog = GestureGuideDialog(this)
+        hasDebugDemoOverride = hasDebugDemoExtras(intent)
 
         ttsManager = TTSManager(context = this) {
             runOnUiThread {
@@ -162,7 +195,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             },
             onCommitted = { committedLabel, _ ->
                 runOnUiThread {
-                    if (currentDirection == AppDirection.SIGN_TO_SPEECH) {
+                    if (currentDirection == AppDirection.SIGN_TO_SPEECH && !isOverlayBlockingSpeech()) {
                         ttsManager.speak(committedLabel)
                         hapticFeedbackHelper.vibrate(HapticFeedbackHelper.PulseType.GESTURE_COMMITTED)
                     }
@@ -178,6 +211,17 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             val toggleParams = binding.bottomNavDirection.layoutParams as? ViewGroup.MarginLayoutParams
             toggleParams?.bottomMargin = dpToPx(16) + navBars.bottom
             binding.bottomNavDirection.layoutParams = toggleParams
+
+            val fabBottomMargin = dpToPx(208) + navBars.bottom
+            (binding.btnSwitchCamera.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                it.bottomMargin = fabBottomMargin
+                binding.btnSwitchCamera.layoutParams = it
+            }
+            (binding.btnGestureGuide.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                it.bottomMargin = fabBottomMargin
+                binding.btnGestureGuide.layoutParams = it
+            }
+            binding.tutorialOverlayView.setBottomInset(navBars.bottom)
 
             binding.predictionPanel.setPadding(
                 binding.predictionPanel.paddingLeft,
@@ -200,6 +244,8 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             insets
         }
 
+        val isRestored = savedInstanceState != null
+
         if (AppLogger.hasPreviousCrash(this)) {
             checkPreviousCrash()
         }
@@ -214,7 +260,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             restoreUiState(savedInstanceState)
         }
 
-        handleDebugDemoIntent(intent)
+        handleDebugDemoIntent(intent, isRestored)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -228,17 +274,25 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             )
         }
         if (::ttsManager.isInitialized) {
-            outState.putBoolean(KEY_TTS_MUTED, ttsManager.isMuted)
+            outState.putBoolean(KEY_TTS_MUTED, ttsManager.isTtsMuted())
         }
         if (::textCardDisplay.isInitialized) {
             outState.putString(KEY_ARAH2_RAW_TEXT, textCardDisplay.getLastRenderedRawText())
+        }
+        if (::tutorialController.isInitialized) {
+            outState.putString(KEY_TUTORIAL_PHASE, tutorialController.phase.name)
+            outState.putInt(KEY_TUTORIAL_STEP, tutorialController.currentStepIndex)
+        }
+        if (::gestureGuideDialog.isInitialized) {
+            outState.putBoolean(KEY_GUIDE_SHOWING, gestureGuideDialog.isShowing)
+            outState.putString(KEY_GUIDE_TAB, gestureGuideDialog.currentTab.name)
         }
     }
 
     private fun restoreUiState(savedInstanceState: Bundle) {
         val savedMuted = savedInstanceState.getBoolean(KEY_TTS_MUTED, false)
         if (::ttsManager.isInitialized) {
-            ttsManager.applyMuteState(savedMuted)
+            ttsManager.setMuted(savedMuted)
             binding.btnMuteTts.text = getString(if (savedMuted) R.string.tts_muted else R.string.tts_on)
             binding.btnMuteTts.setBackgroundResource(
                 if (savedMuted) R.drawable.bg_figma_sound_mute else R.drawable.bg_figma_sound_on
@@ -269,31 +323,100 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
                 switchDirection(savedDirection)
             }
         }
+
+        if (::tutorialController.isInitialized) {
+            val savedPhaseName = savedInstanceState.getString(KEY_TUTORIAL_PHASE)
+            val savedPhase = savedPhaseName?.let {
+                runCatching { TutorialPhase.valueOf(it) }.getOrNull()
+            } ?: TutorialPhase.IDLE
+            val savedStepIdx = savedInstanceState.getInt(KEY_TUTORIAL_STEP, 0)
+            tutorialController.restore(savedPhase, savedStepIdx)
+            if (savedDirection == AppDirection.SIGN_TO_SPEECH && hasCameraPermission()) {
+                when (tutorialController.phase) {
+                    TutorialPhase.SHOWING_STEPS -> {
+                        binding.rootContainer.post { renderCurrentTutorialStep() }
+                    }
+                    TutorialPhase.SHOWING_COMPLETION_DIALOG -> {
+                        binding.rootContainer.post { showTutorialCompletionDialog() }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        val guideShowing = savedInstanceState.getBoolean(KEY_GUIDE_SHOWING, false)
+        if (guideShowing && ::gestureGuideDialog.isInitialized && savedDirection == AppDirection.SIGN_TO_SPEECH) {
+            val savedTabName = savedInstanceState.getString(KEY_GUIDE_TAB)
+            val savedTab = savedTabName?.let {
+                runCatching { GestureGuideTab.valueOf(it) }.getOrNull()
+            } ?: GestureGuideTab.HURUF
+            binding.rootContainer.post {
+                gestureGuideDialog.show(savedTab)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleDebugDemoIntent(intent)
+        hasDebugDemoOverride = hasDebugDemoExtras(intent)
+        if (hasDebugDemoOverride) {
+            dismissAllOverlays()
+        }
+        handleDebugDemoIntent(intent, isRestored = false)
     }
 
-    private fun fadeOutSplashOverlay() {
+    private fun hasDebugDemoExtras(intent: Intent?): Boolean {
+        if (!BuildConfig.DEBUG || intent == null) return false
+        return intent.getBooleanExtra("debug_hold_splash", false) ||
+            !intent.getStringExtra("debug_commit_label").isNullOrBlank() ||
+            !intent.getStringExtra("debug_direction").isNullOrBlank() ||
+            !intent.getStringExtra("debug_arah2_text").isNullOrBlank()
+    }
+
+    private fun cancelSplashFade() {
+        splashFadeRunnable?.let {
+            binding.loadingSplashOverlay.removeCallbacks(it)
+            splashFadeRunnable = null
+        }
+        binding.loadingSplashOverlay.animate().cancel()
+    }
+
+    private fun hideSplashImmediately() {
+        cancelSplashFade()
+        binding.loadingSplashOverlay.alpha = 0f
+        binding.loadingSplashOverlay.visibility = View.GONE
+    }
+
+    private fun fadeOutSplashOverlay(isRestored: Boolean = false) {
+        if (isRestored) {
+            hideSplashImmediately()
+            maybeStartTutorial()
+            return
+        }
         if (binding.loadingSplashOverlay.visibility == View.VISIBLE) {
-            binding.loadingSplashOverlay.postDelayed({
+            cancelSplashFade()
+            val runnable = Runnable {
+                splashFadeRunnable = null
                 binding.loadingSplashOverlay.animate()
                     .alpha(0f)
                     .setDuration(250L)
                     .withEndAction {
                         binding.loadingSplashOverlay.visibility = View.GONE
+                        maybeStartTutorial()
                     }
                     .start()
-            }, 1100L)
+            }
+            splashFadeRunnable = runnable
+            binding.loadingSplashOverlay.postDelayed(runnable, 1100L)
+        } else {
+            maybeStartTutorial()
         }
     }
 
-    private fun handleDebugDemoIntent(intent: Intent?) {
+    private fun handleDebugDemoIntent(intent: Intent?, isRestored: Boolean) {
         if (!BuildConfig.DEBUG) {
-            fadeOutSplashOverlay()
+            fadeOutSplashOverlay(isRestored)
             return
         }
 
@@ -304,12 +427,13 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         val arah2Text = intent?.getStringExtra("debug_arah2_text")
 
         if (holdSplash) {
+            cancelSplashFade()
             binding.loadingSplashOverlay.alpha = 1f
             binding.loadingSplashOverlay.visibility = View.VISIBLE
         } else if (!demoLabel.isNullOrBlank() || !targetDirection.isNullOrBlank() || !arah2Text.isNullOrBlank()) {
-            binding.loadingSplashOverlay.visibility = View.GONE
+            hideSplashImmediately()
         } else {
-            fadeOutSplashOverlay()
+            fadeOutSplashOverlay(isRestored)
         }
 
         if (targetDirection.equals("arah2", ignoreCase = true) || targetDirection.equals("SPEECH_TO_TEXT", ignoreCase = true)) {
@@ -488,7 +612,8 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
 
     private fun checkPreviousCrash() {
         val crashDump = AppLogger.getLatestCrashDump(this) ?: return
-        AlertDialog.Builder(this)
+        crashDialog?.dismiss()
+        crashDialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.previous_crash_title))
             .setMessage(getString(R.string.previous_crash_message))
             .setPositiveButton(getString(R.string.btn_copy_log)) { _, _ ->
@@ -501,6 +626,10 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             }
             .setNegativeButton(getString(R.string.btn_close)) { _, _ ->
                 AppLogger.clearCrashDump(this)
+            }
+            .setOnDismissListener {
+                crashDialog = null
+                maybeStartTutorial()
             }
             .show()
     }
@@ -597,6 +726,13 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             requestCameraPermission()
         }
 
+        binding.btnGestureGuide.setOnClickListener {
+            if (::ttsManager.isInitialized) {
+                ttsManager.stop()
+            }
+            gestureGuideDialog.show(GestureGuideTab.HURUF)
+        }
+
         binding.btnSwitchCamera.setOnClickListener {
             if (::cameraManager.isInitialized) {
                 cameraManager.switchCamera()
@@ -606,7 +742,8 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         }
 
         binding.loadingSplashOverlay.setOnClickListener {
-            binding.loadingSplashOverlay.visibility = View.GONE
+            hideSplashImmediately()
+            maybeStartTutorial()
         }
 
         binding.btnModeLetter.setOnClickListener {
@@ -674,9 +811,11 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             }
 
             // Sembunyikan Layer Arah 1
+            dismissAllOverlays()
             binding.previewView.visibility = View.GONE
             binding.overlayView.visibility = View.GONE
             binding.badgeContainer.visibility = View.GONE
+            binding.btnGestureGuide.visibility = View.GONE
             binding.btnSwitchCamera.visibility = View.GONE
             binding.predictionPanel.visibility = View.GONE
 
@@ -705,6 +844,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
             binding.previewView.visibility = View.VISIBLE
             binding.overlayView.visibility = View.VISIBLE
             binding.badgeContainer.visibility = View.VISIBLE
+            binding.btnGestureGuide.visibility = View.VISIBLE
             binding.btnSwitchCamera.visibility = View.VISIBLE
             binding.predictionPanel.visibility = View.VISIBLE
 
@@ -815,6 +955,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         binding.previewView.visibility = View.GONE
         binding.overlayView.visibility = View.GONE
         binding.badgeContainer.visibility = View.GONE
+        binding.btnGestureGuide.visibility = View.GONE
         binding.btnSwitchCamera.visibility = View.GONE
         binding.predictionPanel.visibility = View.GONE
         binding.arah2Container.visibility = View.GONE
@@ -825,6 +966,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         binding.previewView.visibility = View.VISIBLE
         binding.overlayView.visibility = View.VISIBLE
         binding.badgeContainer.visibility = View.VISIBLE
+        binding.btnGestureGuide.visibility = View.VISIBLE
         binding.btnSwitchCamera.visibility = View.VISIBLE
         binding.predictionPanel.visibility = View.VISIBLE
 
@@ -866,6 +1008,7 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
                 }
             )
         }
+        maybeStartTutorial()
     }
 
     override fun onDelegateChanged(active: DelegateMode, reason: String?) {
@@ -939,7 +1082,159 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         }
     }
 
+    private fun isOverlayBlockingSpeech(): Boolean {
+        val tutorialVisible = binding.tutorialOverlayView.visibility == View.VISIBLE
+        val completeVisible = tutorialCompleteDialog?.isShowing == true
+        val guideVisible = ::gestureGuideDialog.isInitialized && gestureGuideDialog.isShowing
+        return tutorialVisible || completeVisible || guideVisible
+    }
+
+    private fun maybeStartTutorial() {
+        if (!::tutorialController.isInitialized) return
+        if (isFinishing || isDestroyed) return
+        if (binding.loadingSplashOverlay.visibility == View.VISIBLE) return
+        if (!hasCameraPermission()) return
+        if (crashDialog?.isShowing == true) return
+        if (currentDirection != AppDirection.SIGN_TO_SPEECH) return
+        if (::gestureGuideDialog.isInitialized && gestureGuideDialog.isShowing) return
+        if (tutorialCompleteDialog?.isShowing == true) return
+
+        if (tutorialController.shouldAutoStart(hasDebugDemoOverride)) {
+            tutorialController.start()
+            renderCurrentTutorialStep()
+        }
+    }
+
+    private fun renderCurrentTutorialStep() {
+        val step = tutorialController.currentStep ?: return
+        val total = TutorialStep.values().size
+        val stepNumber = tutorialController.currentStepIndex + 1
+
+        val (targetView, msgRes, shape, position) = when (step) {
+            TutorialStep.GESTURE_GUIDE -> TutorialTargetSpec(
+                binding.btnGestureGuide,
+                R.string.tutorial_step_1,
+                SpotlightShape.CIRCLE,
+                TooltipPosition.ABOVE_LEFT
+            )
+            TutorialStep.SWITCH_CAMERA -> TutorialTargetSpec(
+                binding.btnSwitchCamera,
+                R.string.tutorial_step_2,
+                SpotlightShape.CIRCLE,
+                TooltipPosition.ABOVE_RIGHT
+            )
+            TutorialStep.RECOGNITION_MODE -> TutorialTargetSpec(
+                binding.modeToggleContainer,
+                R.string.tutorial_step_3,
+                SpotlightShape.PILL,
+                TooltipPosition.BELOW_LEFT
+            )
+            TutorialStep.DELEGATE_MODE -> TutorialTargetSpec(
+                binding.delegateToggleContainer,
+                R.string.tutorial_step_4,
+                SpotlightShape.PILL,
+                TooltipPosition.BELOW_RIGHT
+            )
+            TutorialStep.TRANSCRIPT_CONTROLS -> TutorialTargetSpec(
+                binding.transcriptActionsGroup,
+                R.string.tutorial_step_5,
+                SpotlightShape.ROUNDED_RECT,
+                TooltipPosition.ABOVE_CENTER
+            )
+        }
+
+        if (::ttsManager.isInitialized) {
+            ttsManager.stop()
+        }
+        tutorialBackCallback.isEnabled = true
+        binding.tutorialOverlayView.showStep(
+            targetView = targetView,
+            message = getString(msgRes),
+            stepNumber = stepNumber,
+            totalSteps = total,
+            shape = shape,
+            position = position,
+            onTapAdvance = {
+                val next = tutorialController.advance()
+                if (next != null) {
+                    renderCurrentTutorialStep()
+                } else {
+                    binding.tutorialOverlayView.hide()
+                    tutorialBackCallback.isEnabled = false
+                    showTutorialCompletionDialog()
+                }
+            }
+        )
+    }
+
+    private fun showTutorialCompletionDialog() {
+        if (isFinishing || isDestroyed) return
+        if (tutorialCompleteDialog?.isShowing == true) return
+
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            val content = layoutInflater.inflate(R.layout.dialog_tutorial_complete, null)
+            setContentView(content)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setCancelable(true)
+            setCanceledOnTouchOutside(false)
+
+            val cbDontShow = content.findViewById<CheckBox>(R.id.cbDontShowAgain)
+            val btnOk = content.findViewById<View>(R.id.btnTutorialCompleteOk)
+
+            btnOk.setOnClickListener {
+                tutorialController.onCompletionConfirmed(cbDontShow.isChecked)
+                dismiss()
+            }
+            setOnCancelListener {
+                tutorialController.onDismissedForSession()
+            }
+            setOnDismissListener {
+                if (tutorialCompleteDialog === this) {
+                    tutorialCompleteDialog = null
+                }
+            }
+        }
+        tutorialCompleteDialog = dialog
+        dialog.show()
+        val width = (resources.displayMetrics.widthPixels * 0.86f).toInt()
+        dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun dismissTutorialForSession() {
+        binding.tutorialOverlayView.hide()
+        tutorialBackCallback.isEnabled = false
+        if (::tutorialController.isInitialized) {
+            tutorialController.onDismissedForSession()
+        }
+    }
+
+    private fun dismissAllOverlays() {
+        binding.tutorialOverlayView.hide()
+        tutorialBackCallback.isEnabled = false
+        tutorialCompleteDialog?.dismiss()
+        tutorialCompleteDialog = null
+        if (::gestureGuideDialog.isInitialized) {
+            gestureGuideDialog.dismiss()
+        }
+    }
+
+    private data class TutorialTargetSpec(
+        val targetView: View,
+        val msgRes: Int,
+        val shape: SpotlightShape,
+        val position: TooltipPosition
+    )
+
     override fun onDestroy() {
+        cancelSplashFade()
+        crashDialog?.dismiss()
+        crashDialog = null
+        tutorialCompleteDialog?.dismiss()
+        tutorialCompleteDialog = null
+        if (::gestureGuideDialog.isInitialized) {
+            gestureGuideDialog.dismiss()
+        }
         super.onDestroy()
         if (::cameraManager.isInitialized) {
             cameraManager.shutdown()
@@ -980,5 +1275,9 @@ class MainActivity : AppCompatActivity(), HandLandmarkerHelper.LandmarkerListene
         private const val KEY_TRANSCRIPT_ITEMS = "state_transcript_items"
         private const val KEY_TTS_MUTED = "state_tts_muted"
         private const val KEY_ARAH2_RAW_TEXT = "state_arah2_raw_text"
+        private const val KEY_TUTORIAL_PHASE = "state_tutorial_phase"
+        private const val KEY_TUTORIAL_STEP = "state_tutorial_step"
+        private const val KEY_GUIDE_SHOWING = "state_guide_showing"
+        private const val KEY_GUIDE_TAB = "state_guide_tab"
     }
 }
